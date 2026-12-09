@@ -4,7 +4,7 @@ A Chrome extension that keeps chosen front pages the same all day, like a newspa
 
 ## Install (unpacked)
 
-1. Unzip `frontpage-freezer.zip` somewhere permanent.
+1. Unzip `frontpage-freezer.zip` somewhere permanent. (Working in the repo? Use `dist/frontpage-freezer` instead, below.)
 2. Open `chrome://extensions` and turn on Developer mode (top right).
 3. Click "Load unpacked" and pick the `frontpage-freezer` folder.
 4. Pin the extension's icon so you can see its suggestion badge.
@@ -57,7 +57,9 @@ Points for: a path of two segments or fewer; a home or section word in the path;
 npm install
 ```
 
-That installs Biome and the Husky hooks. Before each commit, the hook checks the staged files with Biome (`npm run fix` formats and fixes them) and rebuilds `frontpage-freezer.zip` from what is being committed. `.gitattributes` lists what the zip leaves out.
+That installs Biome and the Husky hooks. Before each commit, the hook checks the staged files with Biome (`npm run fix` formats and fixes them) and rebuilds two copies of the extension from what is being committed: `frontpage-freezer.zip` (committed) and the folder `dist/frontpage-freezer` (not committed). `.gitattributes` lists what both leave out.
+
+To work on the extension, load `dist/frontpage-freezer` unpacked once. After each commit, click the reload arrow on its card in `chrome://extensions`. To try changes before committing, stage them and run `npm run unpacked`. The folder holds only the extension's own files, as committed, not `node_modules` or the tests.
 
 ## Tests
 

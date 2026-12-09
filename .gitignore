@@ -6,3 +6,5 @@ tests/*.pem
 tests/thumb*.png
 tests/results.json
 tests/shot_*.png
+# Built by the pre-commit hook (npm run unpacked)
+dist/

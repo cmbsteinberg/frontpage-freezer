@@ -6,6 +6,7 @@
     "lint": "biome check .",
     "fix": "biome check --write .",
     "pack": "git archive --format=zip --prefix=frontpage-freezer/ --mtime=1980-01-01T00:00:00Z -o frontpage-freezer.zip $(git write-tree)",
+    "unpacked": "rm -rf dist/frontpage-freezer && mkdir -p dist && git archive --format=tar --prefix=frontpage-freezer/ $(git write-tree) | tar -x -C dist",
     "prepare": "husky"
   },
   "devDependencies": {

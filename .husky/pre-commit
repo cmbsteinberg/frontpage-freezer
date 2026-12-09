@@ -1,4 +1,5 @@
 npx biome check --staged --no-errors-on-unmatched
-# Rebuild the installable zip from what is being committed.
+# Rebuild the installable zip, and the folder to load unpacked, from what is being committed.
 npm run --silent pack
 git add frontpage-freezer.zip
+npm run --silent unpacked
