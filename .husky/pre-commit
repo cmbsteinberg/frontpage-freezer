@@ -1,0 +1,4 @@
+npx biome check --staged --no-errors-on-unmatched
+# Rebuild the installable zip from what is being committed.
+npm run --silent pack
+git add frontpage-freezer.zip

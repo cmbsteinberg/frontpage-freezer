@@ -1,0 +1,15 @@
+{
+  "name": "frontpage-freezer",
+  "private": true,
+  "description": "Chrome extension: front pages you choose stay the same all day, like a newspaper.",
+  "scripts": {
+    "lint": "biome check .",
+    "fix": "biome check --write .",
+    "pack": "git archive --format=zip --prefix=frontpage-freezer/ --mtime=1980-01-01T00:00:00Z -o frontpage-freezer.zip $(git write-tree)",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "husky": "^9.1.7"
+  }
+}

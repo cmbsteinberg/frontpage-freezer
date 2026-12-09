@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+__pycache__/
+# Made by tests/make_fixtures.py
+tests/*.pem
+tests/thumb*.png
+tests/results.json
+tests/shot_*.png

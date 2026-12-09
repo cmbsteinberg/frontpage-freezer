@@ -1,0 +1,72 @@
+# Frontpage Freezer
+
+A Chrome extension that keeps chosen front pages the same all day, like a newspaper. The first time you open a frozen page each day, the extension saves a copy. Every later visit that day shows the copy. Articles and comment pages are never frozen, so discussions stay live.
+
+## Install (unpacked)
+
+1. Unzip `frontpage-freezer.zip` somewhere permanent.
+2. Open `chrome://extensions` and turn on Developer mode (top right).
+3. Click "Load unpacked" and pick the `frontpage-freezer` folder.
+4. Pin the extension's icon so you can see its suggestion badge.
+
+## What you get
+
+Frozen from the start (remove any of these in Settings):
+
+- Hacker News listings: `/`, `/news`, `/newest`, `/front`, `/ask`, `/asknew`, `/show`, `/shownew`, `/best`, `/active`, `/classic`, `/pool`, `/launches`, `/jobs`. `item?id=` (comment) pages stay live.
+- Reddit and old.reddit: the home page and subreddit listings (`/r/name`, plus `/hot`, `/new`, `/top`, `/rising`, `/best`, `/controversial`). Comment pages stay live.
+
+A frozen page looks exactly like the site, with nothing added. You can tell it's frozen because the address bar starts with `chrome-extension://` and the toolbar icon shows a snowflake badge. Click the icon for two buttons:
+
+- Get the late edition: throws away today's copy, loads the page live, and freezes that instead.
+- Stop freezing this page: keeps this one page live from now on. The rest of its group stays frozen.
+
+On any other page, the toolbar icon shows a `+` when the page looks like a front page, and the popup offers "Freeze this page daily".
+
+Pages that load more as you scroll (Reddit) get a few extra batches loaded before the copy is taken, so it isn't just the first ten posts. This happens once per page per day, behind a "Printing today's edition" cover with a Skip button. Settings has the number of batches (default 4).
+
+Every copy and redirect rule is deleted at midnight (or the hour you choose in Settings). If the computer was asleep at midnight, the clear-out happens on the next frozen-page visit.
+
+## Updating
+
+Replace the folder's contents with the new version, then click the reload arrow on the extension's card in `chrome://extensions`. Your own frozen and kept-live pages are kept; the starter patterns are updated.
+
+## How it works
+
+- `content.js` scores each page as a front page or not, and captures opted-in pages once the page has finished loading. The capture keeps the page as it was on screen, including open shadow DOM (new Reddit) and constructed stylesheets. It removes scripts, iframes and event handlers.
+- `background.js` fetches every image, font and cross-origin stylesheet (an extension's background isn't limited by CORS). Large photos are resized to the width they were shown at and saved as WebP. Each image, font and shared component stylesheet is stored once in IndexedDB, however many times the page uses it, so a new Reddit page with thousands of components stays small. It then adds a `declarativeNetRequest` rule that redirects that URL to the viewer.
+- `viewer.html` shows the copy in an iframe sandboxed without scripts. Links open the live site in the same tab.
+- Chrome now only greys out visited links when they were clicked from the same site and frame, so links in a frozen copy would never look read. The viewer checks each link against your history (the `history` permission) and applies the site's own `:visited` colours.
+- In-page navigation on new Reddit doesn't make a page request, so `webNavigation.onHistoryStateUpdated` catches it.
+
+## Front-page heuristic
+
+Points for: a path of two segments or fewer; a home or section word in the path; 10 or more similar headline links grouped in the same place in the page; 15 or more links to the site's own article-like URLs; over 40% of the text being links; a feed link; collection markup. Points against: article markup (`og:type=article`, `NewsArticle` JSON-LD, a published time) or long prose. A password field, card field or text editor rules a page out. A score of 5 or more shows the suggestion. It only suggests: nothing is frozen without your click.
+
+## Known limits
+
+- Votes, "load more" buttons, menus and video on the frozen page don't work. Comment pages are live, so voting and replying still work there.
+- Each extra page you open (page 2, `?after=` on Reddit) is frozen the first time you open it, not at the same moment as page 1.
+- Infinite-scroll listings freeze with the first screen plus the extra batches loaded before the copy (4 by default). If a site removes posts from the top as you scroll down, the copy may miss some.
+- Pages behind a sign-in are saved as you saw them, on your own machine. Nothing is uploaded anywhere.
+- The address bar shows the extension's viewer URL while you read a frozen copy.
+
+## Development
+
+```
+npm install
+```
+
+That installs Biome and the Husky hooks. Before each commit, the hook checks the staged files with Biome (`npm run fix` formats and fixes them) and rebuilds `frontpage-freezer.zip` from what is being committed. `.gitattributes` lists what the zip leaves out.
+
+## Tests
+
+`tests/` has a local server that serves stand-in pages under the real hostnames, and a Playwright script with 42 checks. It needs Python with `playwright` and `pillow`, and Playwright's Chromium (`python3 -m playwright install chromium`).
+
+```
+python3 tests/make_fixtures.py
+PORT=8443 python3 tests/server.py
+PORT=8443 python3 tests/test_ext.py
+```
+
+Run the first once, the server in one terminal and the checks in another. Without `PORT`, both use 443, which needs `sudo` for the server.
