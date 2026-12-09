@@ -42,7 +42,9 @@ async function resetEdition() {
   await scheduleReset();
 }
 
-// Covers a computer that was asleep or closed at midnight.
+// Covers a computer that was asleep or closed at midnight. Call it inside serial(), so
+// tabs loading at the same moment don't each start the new edition, and a page saved
+// in between isn't wiped by a second clear-out.
 async function ensureCurrentEdition() {
   const { resetHour } = await getSettings();
   const { currentEdition } = await chrome.storage.local.get('currentEdition');
@@ -263,7 +265,7 @@ async function updateBadge(tabId, url, classification) {
 chrome.webNavigation.onHistoryStateUpdated.addListener(
   async (d) => {
     if (d.frameId !== 0) return;
-    await ensureCurrentEdition();
+    await serial(ensureCurrentEdition);
     const settings = await getSettings();
     if (!FF.matchUrl(settings, d.url).frozen) return;
     const key = FF.normalizeUrl(d.url);
@@ -286,7 +288,7 @@ chrome.webNavigation.onHistoryStateUpdated.addListener(
 // ---------------------------------------------------------------------------
 const handlers = {
   async pageLoaded(msg, sender) {
-    await ensureCurrentEdition();
+    await serial(ensureCurrentEdition);
     const tabId = sender.tab?.id;
     const settings = await getSettings();
     const m = FF.matchUrl(settings, msg.url);

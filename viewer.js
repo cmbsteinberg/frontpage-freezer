@@ -44,25 +44,43 @@
     });
     return out;
   };
-  const visitedCache = new Map();
-  async function markVisited() {
+  // The copy runs no scripts, so its links never change: find them once.
+  let linksByUrl = null;
+  const links = () => {
     const doc = frame.contentDocument;
-    if (!doc) return;
-    const anchors = deepAnchors(doc).filter((a) => /^https?:/.test(a.href));
-    const urls = [...new Set(anchors.map((a) => a.href))];
+    if (!linksByUrl && doc?.body) {
+      linksByUrl = new Map();
+      for (const a of deepAnchors(doc)) {
+        if (!/^https?:/.test(a.href)) continue;
+        if (!linksByUrl.has(a.href)) linksByUrl.set(a.href, []);
+        linksByUrl.get(a.href).push(a);
+      }
+    }
+    return linksByUrl || new Map();
+  };
+  const visited = new Set();
+  const mark = (url) => {
+    for (const a of links().get(url) || []) a.classList.add('__ff-visited');
+  };
+  // Look up every link not yet known to be read. Visits made while this tab is open
+  // arrive through history.onVisited, so this only runs when the copy is shown.
+  async function markVisited() {
     await Promise.all(
-      urls.map(async (u) => {
-        if (visitedCache.get(u)) return;
+      [...links().keys()].map(async (u) => {
+        if (visited.has(u)) return;
         try {
-          const visits = await chrome.history.getVisits({ url: u });
-          visitedCache.set(u, visits.length > 0);
+          if ((await chrome.history.getVisits({ url: u })).length) visited.add(u);
         } catch (_e) {
-          visitedCache.set(u, false);
+          /* leave it unread */
         }
       }),
     );
-    for (const a of anchors) a.classList.toggle('__ff-visited', !!visitedCache.get(a.href));
+    for (const u of visited) mark(u);
   }
+  chrome.history.onVisited.addListener(({ url }) => {
+    visited.add(url);
+    mark(url);
+  });
 
   // Scroll position survives going to an article and coming back.
   const scrollKey = `scroll:${key}`;
@@ -73,11 +91,10 @@
       /* ignore */
     }
   });
+  // Back from an article: the page may have been paused in the back/forward cache and
+  // missed visits, so look again.
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) markVisited();
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') markVisited();
   });
 
   frame.addEventListener(
@@ -99,7 +116,7 @@
           const a = e.composedPath().find((n) => n.tagName === 'A' && n.href);
           if (a) {
             a.classList.add('__ff-visited');
-            visitedCache.set(a.href, true);
+            visited.add(a.href);
           }
         },
         true,

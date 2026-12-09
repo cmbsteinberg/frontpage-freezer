@@ -63,7 +63,7 @@ To work on the extension, load `dist/frontpage-freezer` unpacked once. After eac
 
 ## Tests
 
-`tests/` has a local server that serves stand-in pages under the real hostnames, and a Playwright script with 46 checks. It needs Python with `playwright` and `pillow`, and Playwright's Chromium (`python3 -m playwright install chromium`).
+`tests/` has a local server that serves stand-in pages under the real hostnames, and a Playwright script with 49 checks. It needs Python with `playwright` and `pillow`, and Playwright's Chromium (`python3 -m playwright install chromium`).
 
 ```
 python3 tests/make_fixtures.py

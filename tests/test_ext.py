@@ -114,6 +114,15 @@ with sync_playwright() as p:
     c4 = a4.evaluate('a => getComputedStyle(a).color')
     check('read story greyed with site visited colour', '__ff-visited' in c3[0] and c3[1] == 'rgb(130, 130, 130)', f'{c3}, unread {c4}')
     page.screenshot(path=os.path.join(HERE, 'shot_hn_read.png'))
+    # A story read in another tab greys out while the copy stays open.
+    p3 = ctx.new_page()
+    p3.goto('https://blog.example.org/post-5')
+    p3.close()
+    a5 = fr.locator('a[href="https://blog.example.org/post-5"]')
+    for _ in range(30):
+        if '__ff-visited' in (a5.get_attribute('class') or ''): break
+        time.sleep(0.1)
+    check('story read in another tab greys out in the open copy', '__ff-visited' in (a5.get_attribute('class') or ''))
 
     # 4. Comment pages stay live -----------------------------------------------------
     page.goto('https://news.ycombinator.com/item?id=1')
@@ -288,6 +297,20 @@ with sync_playwright() as p:
     ids = [x[0] for x in pats]
     check('upgrade refreshes seeds, keeps user choices',
           'newest' in dict(pats)['seed-hn'] and dict(pats)['seed-reddit'].endswith('/?$') and 'user-1' in ids and 'seed-old-reddit' not in ids, str(pats))
+
+    # The redirect rule must match the URL as the browser sends it, query encoding and all.
+    enc = sw.evaluate("""() => { const raw = 'https://news.ycombinator.com/?p=2&utm_source=t&x=a,b%20c';
+        const key = FF.normalizeUrl(raw); return [key, new RegExp(regexForKey(key)).test(raw.replace('&utm_source=t', ''))]; }""")
+    check('saved URL keeps the browser\'s query encoding', enc == ['https://news.ycombinator.com/?p=2&x=a,b%20c', True], str(enc))
+
+    # Tabs loading together after midnight start the new edition once. (Clears every copy, so last.)
+    resets = sw.evaluate("""async () => {
+        let n = 0; const orig = resetEdition;
+        resetEdition = async () => { n++; await orig(); };
+        await chrome.storage.local.set({ currentEdition: 'yesterday' });
+        await Promise.all([1, 2, 3, 4, 5].map(() => handlers.pageLoaded({ url: 'https://example.invalid/', classification: null }, {})));
+        resetEdition = orig; return n; }""")
+    check('new edition started once when tabs load together', resets == 1, f'{resets} resets')
 
     opt = ctx.new_page(); opt.set_viewport_size({'width': 760, 'height': 700})
     opt.goto(f'chrome-extension://{ext_id}/options.html'); time.sleep(0.8)
