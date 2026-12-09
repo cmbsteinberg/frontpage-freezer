@@ -202,19 +202,18 @@ async function pool(items, n, fn) {
 async function crossOriginSheetCss(sheet, stats) {
   try {
     const resp = await fetchWithTimeout(sheet.href);
-    let css = await resp.text();
-    css = FF.rewriteVisited(FF.absolutizeCssUrls(css, sheet.href));
-    const urls = [
-      ...new Set([...css.matchAll(/url\(\s*"([^"]+)"\s*\)/g)].map((m) => m[1]).filter((u) => !u.startsWith('data:'))),
-    ];
+    if (!resp.ok) throw new Error(resp.status);
+    const CSS_URL = /url\(\s*"([^"]+)"\s*\)/g; // absolutizeCssUrls writes every url() this way
+    const css = FF.rewriteVisited(FF.absolutizeCssUrls(await resp.text(), sheet.href));
+    const urls = [...new Set([...css.matchAll(CSS_URL)].map((m) => m[1]).filter((u) => !u.startsWith('data:')))];
     const blobs = await pool(urls, 6, (u) =>
       inlineResource({ url: u, kind: /\.(woff2?|ttf|otf)(\?|$)/.test(u) ? 'font' : 'image' }, stats),
     );
     const data = await Promise.all(blobs.map((b) => (b ? blobToDataUrl(b) : null)));
-    urls.forEach((u, k) => {
-      if (data[k]) css = css.split(u).join(data[k]);
-    });
-    return sheet.media && sheet.media !== 'all' ? `@media ${sheet.media}{${css}}` : css;
+    // Swap whole url("...") values, so a URL that starts another (a.png, a.png?v=2) is left alone.
+    const dataFor = new Map(urls.map((u, k) => [u, data[k]]));
+    const inlined = css.replace(CSS_URL, (m, u) => (dataFor.get(u) ? `url("${dataFor.get(u)}")` : m));
+    return sheet.media && sheet.media !== 'all' ? `@media ${sheet.media}{${inlined}}` : inlined;
   } catch (_e) {
     return '';
   }
@@ -300,7 +299,9 @@ const handlers = {
     const existing = await FF.getSnapshot(key);
     if (existing) {
       await serial(() => addRule(key));
-      return { capture: false };
+      // The redirect rule only matches the URL as saved. Another spelling of it (tracking
+      // tags, a different query order) reaches the live page, so send it to the copy too.
+      return { capture: false, viewer: chrome.runtime.getURL(`/viewer.html?key=${encodeURIComponent(key)}`) };
     }
     return { capture: true, loadMore: loadMoreFor(settings, m.pattern) };
   },

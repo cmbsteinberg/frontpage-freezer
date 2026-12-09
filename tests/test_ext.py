@@ -89,6 +89,17 @@ with sync_playwright() as p:
     check('toolbar badge marks the frozen page', badge == '❄', repr(badge))
     page.screenshot(path=os.path.join(HERE, 'shot_hn_viewer.png'))
 
+    # The redirect rule matches the URL as saved; other spellings of it go to the copy too,
+    # without leaving the live page in history.
+    p2 = ctx.new_page()
+    p2.goto('https://news.ycombinator.com/?utm_source=test')
+    try: p2.wait_for_url(re.compile('viewer\\.html'), timeout=5000)
+    except Exception: pass
+    check('URL with tracking tags goes to the frozen copy', 'key=https%3A%2F%2Fnews.ycombinator.com%2F' in p2.url, p2.url)
+    p2.go_back()
+    check('Back does not return to the live page', 'utm_source' not in p2.url, p2.url)
+    p2.close()
+
     # 3. Clicking a story opens it live; coming back marks it read ---------------------
     fr.locator('a[href="https://blog.example.org/post-3"]').click()
     page.wait_for_url('https://blog.example.org/post-3')
@@ -170,6 +181,10 @@ with sync_playwright() as p:
     popup.click('#toggle')
     s4 = wait_snap('https://news.example.com/')
     check('opt-in captures the page right away', s4, s4 and f"{s4['bytes']} bytes")
+    html4 = sw.evaluate("k => FF.getSnapshot(k).then(s => s.html)", 'https://news.example.com/')
+    check('cross-origin sheet: URL that starts another URL left intact',
+          '?v=2' not in html4 and html4.count('url("data:image') >= 2, f"{html4.count('url(\"data:image')} inlined")
+    check('cross-origin sheet that failed to load left out', 'Not here' not in html4)
     page.goto('https://news.example.com/')
     check('opted-in page served frozen next time', page.url.startswith('chrome-extension://'))
     popup2 = ctx.new_page(); popup2.set_viewport_size({'width': 300, 'height': 220})

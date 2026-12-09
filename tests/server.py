@@ -118,12 +118,16 @@ def reddit_comments(path):
     return f"""<!DOCTYPE html><html><head><title>comments</title></head><body><h1>Comments page {html.escape(path)}</h1>
 <p>Comment A (served #{n})</p><p>Comment B</p></body></html>"""
 
+SITE_CSS = ('header { background: url(https://i.redd.it/thumb0.png) no-repeat -9999px 0; }\n'
+            'footer { background: url(https://i.redd.it/thumb0.png?v=2) no-repeat -9999px 0; }\n')
+
 def news_front():
     n = serve_no()
     items = ''.join(f'<li class="card"><a class="headline" href="/2026/12/08/headline-number-{k}-about-the-economy-today">Headline number {k} about the economy and the world today</a></li>' for k in range(1, 26))
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Example News</title>
 <meta property="og:type" content="website"><link rel="alternate" type="application/rss+xml" href="/rss">
-<style>body{{font-family:Georgia,serif;max-width:900px;margin:auto}} .card{{padding:6px 0;border-bottom:1px solid #eee}}</style></head>
+<style>body{{font-family:Georgia,serif;max-width:900px;margin:auto}} .card{{padding:6px 0;border-bottom:1px solid #eee}}</style>
+<link rel="stylesheet" href="https://blog.example.org/site.css"><link rel="stylesheet" href="https://blog.example.org/missing.css"></head>
 <body><header><h1>Example News</h1><p>Served #{n}</p></header><nav><a href="/world">World</a> <a href="/business">Business</a></nav>
 <main><ul>{items}</ul></main><footer><a href="/about">About us and our editorial standards</a></footer></body></html>"""
 
@@ -198,6 +202,11 @@ class H(BaseHTTPRequestHandler):
             if path.startswith('/2026/'):
                 return self.send(news_article(path))
         if host == 'blog.example.org':
+            # Cross-origin sheets: one URL is the start of another, and one sheet is missing.
+            if path == '/site.css':
+                return self.send(SITE_CSS, 'text/css')
+            if path == '/missing.css':
+                return self.send('/* Not here */', 'text/css', 404)
             return self.send(blog_post(path))
         self.send('not found', 'text/plain', 404)
 

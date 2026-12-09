@@ -562,6 +562,8 @@
   (async () => {
     const cls = classify();
     const r = await chrome.runtime.sendMessage({ type: 'pageLoaded', url: location.href, classification: cls });
-    if (r?.capture) captureAndSend('first-visit', r.loadMore || 0);
+    if (r?.viewer)
+      location.replace(r.viewer); // replace, so Back doesn't return to the live page
+    else if (r?.capture) captureAndSend('first-visit', r.loadMore || 0);
   })();
 })();

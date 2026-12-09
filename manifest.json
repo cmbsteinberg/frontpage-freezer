@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Frontpage Freezer",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Front pages you choose stay the same all day, like a newspaper. Articles and comments stay live.",
   "permissions": [
     "storage",
