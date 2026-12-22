@@ -16,16 +16,13 @@ Frozen from the start (remove any of these in Settings):
 - Hacker News listings: `/`, `/news`, `/newest`, `/front`, `/ask`, `/asknew`, `/show`, `/shownew`, `/best`, `/active`, `/classic`, `/pool`, `/launches`, `/jobs`. `item?id=` (comment) pages stay live.
 - Reddit and old.reddit: the home page and subreddit listings (`/r/name`, plus `/hot`, `/new`, `/top`, `/rising`, `/best`, `/controversial`). Comment pages stay live.
 
-A frozen page looks exactly like the site, with nothing added. You can tell it's frozen because the address bar starts with `chrome-extension://` and the toolbar icon shows a snowflake badge. Click the icon for two buttons:
-
-- Get the late edition: throws away today's copy, loads the page live, and freezes that instead.
-- Stop freezing this page: keeps this one page live from now on. The rest of its group stays frozen.
+A frozen page looks exactly like the site, with nothing added. You can tell it's frozen because the address bar starts with `chrome-extension://` and the toolbar icon shows a snowflake badge. Click the icon and choose "Stop freezing this page" to keep that one page live from now on. The rest of its group stays frozen. To undo it, click the icon on the live page and choose "Freeze this page daily".
 
 On any other page, the toolbar icon shows a `+` when the page looks like a front page, and the popup offers "Freeze this page daily".
 
-Pages that load more as you scroll (Reddit) get a few extra batches loaded before the copy is taken, so it isn't just the first ten posts. This happens once per page per day, behind a "Printing today's edition" cover with a Skip button. Settings has the number of batches (default 4).
+Pages that load more as you scroll (Reddit) get a few extra batches loaded before the copy is taken, so it isn't just the first ten posts. This happens once per page per day, behind a "Printing today's edition" cover with a Skip button. Settings has the number of batches (default 4, at most 12).
 
-Every copy and redirect rule is deleted at midnight (or the hour you choose in Settings). If the computer was asleep at midnight, the clear-out happens on the next frozen-page visit.
+Every copy and redirect rule is deleted at 4am (or the hour you choose in Settings). If the computer was asleep then, the clear-out happens on the next frozen-page visit.
 
 ## Updating
 
@@ -63,12 +60,16 @@ To work on the extension, load `dist/frontpage-freezer` unpacked once. After eac
 
 ## Tests
 
-`tests/` has a local server that serves stand-in pages under the real hostnames, and a Playwright script with 49 checks. It needs Python with `playwright` and `pillow`, and Playwright's Chromium (`python3 -m playwright install chromium`).
+`tests/server.mjs` serves stand-in pages under the real hostnames, and `tests/test-ext.mjs` loads the extension into Chromium with Playwright and runs 51 checks against them. Once, after `npm install`, download Playwright's Chromium:
 
 ```
-python3 tests/make_fixtures.py
-PORT=8443 python3 tests/server.py
-PORT=8443 python3 tests/test_ext.py
+npx playwright install chromium
 ```
 
-Run the first once, the server in one terminal and the checks in another. Without `PORT`, both use 443, which needs `sudo` for the server.
+Then:
+
+```
+npm test
+```
+
+The test starts the server on a free port and points the hostnames at it. The first run makes a self-signed certificate with `openssl`. Screenshots and `results.json` are written to `tests/`.

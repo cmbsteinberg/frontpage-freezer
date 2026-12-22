@@ -17,7 +17,8 @@
       sel.appendChild(o);
     }
 
-    $('loadMoreRounds').value = String(s.loadMoreRounds);
+    $('loadMoreRounds').max = FF.MAX_LOAD_MORE;
+    $('loadMoreRounds').value = s.loadMoreRounds;
 
     const row = (text, btnText, onClick) => {
       const li = document.createElement('li');
@@ -46,22 +47,6 @@
       ),
     );
 
-    $('exclusions').replaceChildren(
-      ...(s.exclusions.length
-        ? s.exclusions.map((e) =>
-            row(`<code>${esc(e.host + e.path)}</code>`, 'Freeze again', async () => {
-              await send({
-                type: 'setSettings',
-                settings: {
-                  exclusions: s.exclusions.filter((x) => x !== e && !(x.host === e.host && x.path === e.path)),
-                },
-              });
-              render();
-            }),
-          )
-        : [row('<span class="muted">None</span>')]),
-    );
-
     const snaps = await send({ type: 'listSnapshots' });
     $('snapshots').replaceChildren(
       ...(snaps.length
@@ -81,11 +66,12 @@
     await send({ type: 'setSettings', settings: { resetHour: Number(e.target.value) } });
   };
   $('loadMoreRounds').onchange = async (e) => {
-    await send({ type: 'setSettings', settings: { loadMoreRounds: Number(e.target.value) } });
-  };
-  $('resetNow').onclick = async () => {
-    await send({ type: 'resetNow' });
-    render();
+    // Typed numbers can go past the limits, so show what is actually saved.
+    if (e.target.value !== '') {
+      const loadMoreRounds = FF.clampLoadMore(e.target.valueAsNumber);
+      await send({ type: 'setSettings', settings: { loadMoreRounds } });
+    }
+    e.target.value = (await send({ type: 'getSettings' })).loadMoreRounds;
   };
   render();
 })();

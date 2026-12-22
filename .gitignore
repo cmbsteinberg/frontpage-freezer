@@ -1,8 +1,8 @@
 node_modules/
 .DS_Store
-__pycache__/
-# Made by tests/make_fixtures.py
+# Made by the tests (tests/server.mjs, tests/test-ext.mjs)
 tests/*.pem
+# Left over from the old Python fixtures
 tests/thumb*.png
 tests/results.json
 tests/shot_*.png

@@ -42,14 +42,6 @@
       chrome.tabs.update(tab.id, { url });
       window.close();
     };
-    if (s.hasSnapshot) {
-      $('late').hidden = false;
-      $('late').onclick = async () => {
-        await send({ type: 'lateEdition', url });
-        chrome.tabs.update(tab.id, { url });
-        window.close();
-      };
-    }
   } else {
     const c = s.classification;
     if (c?.isLanding && !s.excluded) {

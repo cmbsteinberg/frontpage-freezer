@@ -9,23 +9,28 @@
   const snap = key ? await FF.getSnapshot(key) : null;
   const liveUrl = snap?.url || key;
 
-  const goLive = async (type) => {
-    await send({ type, url: liveUrl });
-    location.replace(liveUrl);
-  };
-
   const state = liveUrl ? await send({ type: 'getState', url: liveUrl }) : null;
   const today = FF.editionFor(state?.resetHour || 0);
   if (!snap || snap.edition !== today) {
     // Yesterday's copy (or none): drop it and show the page live, which starts today's edition.
-    if (liveUrl) await goLive('lateEdition');
+    if (liveUrl) {
+      await send({ type: 'dropCopy', url: liveUrl });
+      location.replace(liveUrl);
+    }
     return;
   }
 
   // No bar on the page: the address bar and the toolbar badge say it's frozen, and the
-  // toolbar popup has "Get the late edition" and "Stop freezing this page".
+  // toolbar popup has "Stop freezing this page".
   const time = new Date(snap.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   document.title = snap.title || snap.url;
+  // The site's own icon, set now rather than when the copy finishes loading.
+  if (snap.icon || snap.iconUrl) {
+    const l = document.createElement('link');
+    l.rel = 'icon';
+    l.href = snap.icon ? URL.createObjectURL(snap.icon) : snap.iconUrl;
+    document.head.appendChild(l);
+  }
   // Mark the toolbar icon so a frozen page is obvious even with the bar scrolled away.
   chrome.tabs.getCurrent().then((tab) => {
     if (!tab) return;
@@ -101,14 +106,6 @@
     'load',
     () => {
       const doc = frame.contentDocument;
-      // Favicon from the snapshot.
-      const icon = doc.querySelector('link[rel~="icon"]');
-      if (icon) {
-        const l = document.createElement('link');
-        l.rel = 'icon';
-        l.href = icon.href;
-        document.head.appendChild(l);
-      }
       // Mark a link as read the moment it's clicked, before the page changes.
       doc.addEventListener(
         'click',

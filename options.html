@@ -5,40 +5,37 @@
   <title>Frontpage Freezer settings</title>
   <style>
     body { max-width: 680px; margin: 32px auto; padding: 0 16px; font: 15px/1.5 Georgia, "Times New Roman", serif; color: #2d2a22; background: #fbf8f1; }
-    h1 { font-size: 22px; } h2 { font-size: 16px; margin-top: 28px; border-bottom: 1px solid #d8cfb8; padding-bottom: 4px; }
+    header { text-align: center; border-top: 1px solid; border-bottom: 4px double; padding: 10px 0; }
+    h1 { font-size: 38px; line-height: 1.15; letter-spacing: -.5px; margin: 0 0 4px; } header p { margin: 0; }
+    /* Printers' ornaments: plain Unicode characters, hidden from screen readers. */
+    h2 { font-size: 17px; margin-top: 28px; border-bottom: 1px solid #8f846a; padding-bottom: 4px; }
+    h2::before { content: "\2767" / ""; margin-right: 8px; font-weight: normal; }
     ul { list-style: none; padding: 0; } li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px dotted #e2dac6; }
     code { font-size: 13px; } .muted { color: #6b6352; font-size: 13px; }
+    input[type=number] { width: 3.5em; font: inherit; }
     button { font: inherit; font-size: 13px; padding: 2px 10px; border: 1px solid #b9ad8f; border-radius: 3px; background: #fff; cursor: pointer; }
   </style>
 </head>
 <body>
-  <h1>Frontpage Freezer</h1>
-  <p class="muted">Pages listed here are frozen on your first visit each day. Articles and comment pages always load live.</p>
+  <header>
+    <h1>Frontpage Freezer</h1>
+    <p class="muted">Pages listed here are frozen on your first visit each day. Articles and comment pages always load live.</p>
+  </header>
 
   <h2>New edition</h2>
   <p>Start a new edition every day at
     <select id="resetHour"></select>
-    <button id="resetNow">Start a new edition now</button>
   </p>
 
   <h2>Infinite scroll</h2>
   <p>Before freezing a page that loads more as you scroll, load
-    <select id="loadMoreRounds">
-      <option value="0">only the first screen</option>
-      <option value="2">2 more batches</option>
-      <option value="4">4 more batches</option>
-      <option value="8">8 more batches</option>
-      <option value="15">15 more batches</option>
-    </select>
+    <input id="loadMoreRounds" type="number" min="0" max="12" step="1" required>
+    more batches (0 to 12)
   </p>
   <p class="muted">Happens once per page per day, behind a "Printing today's edition" cover you can skip.</p>
 
   <h2>Frozen pages</h2>
   <ul id="patterns"></ul>
-
-  <h2>Kept live</h2>
-  <p class="muted">Pages you chose to stop freezing, inside a frozen group.</p>
-  <ul id="exclusions"></ul>
 
   <h2>Today's copies</h2>
   <ul id="snapshots"></ul>

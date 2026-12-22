@@ -3,15 +3,15 @@ importScripts('lib/common.js');
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------
-const DEFAULTS = { patterns: FF.SEED_PATTERNS, exclusions: [], resetHour: 0, loadMoreRounds: 4 };
+const DEFAULTS = { patterns: FF.SEED_PATTERNS, exclusions: [], resetHour: 4, loadMoreRounds: 4 };
 
 async function getSettings() {
   const s = await chrome.storage.local.get(['patterns', 'exclusions', 'resetHour', 'loadMoreRounds']);
   return {
     patterns: s.patterns || DEFAULTS.patterns,
     exclusions: s.exclusions || [],
-    resetHour: Number.isInteger(s.resetHour) ? s.resetHour : 0,
-    loadMoreRounds: Number.isInteger(s.loadMoreRounds) ? s.loadMoreRounds : DEFAULTS.loadMoreRounds,
+    resetHour: Number.isInteger(s.resetHour) ? s.resetHour : DEFAULTS.resetHour,
+    loadMoreRounds: Number.isInteger(s.loadMoreRounds) ? FF.clampLoadMore(s.loadMoreRounds) : DEFAULTS.loadMoreRounds,
   };
 }
 
@@ -26,7 +26,7 @@ let lock = Promise.resolve();
 const serial = (fn) => (lock = lock.then(fn, fn));
 
 // ---------------------------------------------------------------------------
-// Editions and the midnight reset
+// Editions and the daily reset
 // ---------------------------------------------------------------------------
 async function scheduleReset() {
   const { resetHour } = await getSettings();
@@ -42,7 +42,7 @@ async function resetEdition() {
   await scheduleReset();
 }
 
-// Covers a computer that was asleep or closed at midnight. Call it inside serial(), so
+// Covers a computer that was asleep or closed at the reset hour. Call it inside serial(), so
 // tabs loading at the same moment don't each start the new edition, and a page saved
 // in between isn't wiped by a second clear-out.
 async function ensureCurrentEdition() {
@@ -65,11 +65,21 @@ async function migrateSeeds() {
   await chrome.storage.local.set({ patterns, knownSeedIds: FF.SEED_PATTERNS.map((p) => p.id) });
 }
 
+// Installs up to 0.1.7 saved the old default, midnight, as if it had been chosen. Move
+// those to the current default once; midnight picked after that is left alone.
+async function migrateResetHour() {
+  const s = await chrome.storage.local.get(['resetHour', 'resetHourMigrated']);
+  if (s.resetHourMigrated) return;
+  if (s.resetHour === 0) await chrome.storage.local.set({ resetHour: DEFAULTS.resetHour });
+  await chrome.storage.local.set({ resetHourMigrated: true });
+}
+
 chrome.runtime.onInstalled.addListener(() =>
   serial(async () => {
     const s = await chrome.storage.local.get(['patterns']);
     if (!s.patterns) await chrome.storage.local.set({ ...DEFAULTS, knownSeedIds: FF.SEED_PATTERNS.map((p) => p.id) });
     else await migrateSeeds();
+    await migrateResetHour();
     await ensureCurrentEdition();
     await scheduleReset();
   }),
@@ -308,11 +318,17 @@ const handlers = {
     return { capture: true, loadMore: loadMoreFor(settings, m.pattern) };
   },
 
-  async storeSnapshot({ snap }) {
+  async storeSnapshot({ snap }, sender) {
     const settings = await getSettings();
     if (!FF.matchUrl(settings, snap.url).frozen) return { stored: false };
     const t0 = Date.now();
-    const { html, sheets, assets, assetUrls, stats } = await assemble(snap);
+    // Keep the icon Chrome showed for the live page (it falls back to /favicon.ico when
+    // the page names none), so the frozen tab doesn't show the extension's own icon.
+    const iconUrl = sender.tab?.favIconUrl || new URL('/favicon.ico', snap.url).href;
+    const [{ html, sheets, assets, assetUrls, stats }, icon] = await Promise.all([
+      assemble(snap),
+      inlineResource({ url: iconUrl, kind: 'icon' }, { ok: 0, failed: 0, fetchedBytes: 0, inlinedBytes: 0 }),
+    ]);
     const key = FF.normalizeUrl(snap.url);
     const rec = {
       key,
@@ -322,6 +338,8 @@ const handlers = {
       sheets,
       assets,
       assetUrls,
+      icon,
+      iconUrl,
       edition: FF.editionFor(settings.resetHour),
       createdAt: Date.now(),
       bytes: html.length + sheets.reduce((n, t) => n + t.length, 0) + assets.reduce((n, b) => n + (b ? b.size : 0), 0),
@@ -348,7 +366,6 @@ const handlers = {
       frozen: m.frozen,
       excluded: m.excluded,
       pattern: m.pattern,
-      hasSnapshot: !!snap,
       snapshotAt: snap?.createdAt || null,
       classification: info && FF.normalizeUrl(info.url) === key ? info.classification : null,
       resetHour: settings.resetHour,
@@ -397,7 +414,7 @@ const handlers = {
       return { ok: true };
     }),
 
-  lateEdition: ({ url }) =>
+  dropCopy: ({ url }) =>
     serial(async () => {
       await dropSnapshot(FF.normalizeUrl(url));
       return { ok: true };
@@ -417,12 +434,6 @@ const handlers = {
     serial(async () => {
       await chrome.storage.local.set(settings);
       await scheduleReset();
-      return { ok: true };
-    }),
-
-  resetNow: () =>
-    serial(async () => {
-      await resetEdition();
       return { ok: true };
     }),
 
