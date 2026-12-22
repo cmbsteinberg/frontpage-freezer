@@ -30,7 +30,7 @@ Replace the folder's contents with the new version, then click the reload arrow 
 
 ## How it works
 
-- `content.js` scores each page as a front page or not, and captures opted-in pages once the page has finished loading. The capture keeps the page as it was on screen, including open shadow DOM (new Reddit) and constructed stylesheets. It removes scripts, iframes and event handlers.
+- `content.js` scores each page as a front page or not, and captures opted-in pages once the page has finished loading. The capture keeps the page as it was on screen, including open shadow DOM (new Reddit) and constructed stylesheets. It removes scripts, iframes, event handlers and ads. Ads are the slots of the common ad networks plus anything your ad blocker had hidden on the live page, and the empty space reserved for them goes too. Pop-ups open over the page, such as cookie notices, are left out, and a page they had stopped from scrolling scrolls again.
 - `background.js` fetches every image, font and cross-origin stylesheet (an extension's background isn't limited by CORS). Large photos are resized to the width they were shown at and saved as WebP. Each image, font and shared component stylesheet is stored once in IndexedDB, however many times the page uses it, so a new Reddit page with thousands of components stays small. It then adds a `declarativeNetRequest` rule that redirects that URL to the viewer.
 - `viewer.html` shows the copy in an iframe sandboxed without scripts. Links open the live site in the same tab.
 - Chrome now only greys out visited links when they were clicked from the same site and frame, so links in a frozen copy would never look read. The viewer checks each link against your history (the `history` permission) and applies the site's own `:visited` colours.
@@ -60,7 +60,7 @@ To work on the extension, load `dist/frontpage-freezer` unpacked once. After eac
 
 ## Tests
 
-`tests/server.mjs` serves stand-in pages under the real hostnames, and `tests/test-ext.mjs` loads the extension into Chromium with Playwright and runs 51 checks against them. Once, after `npm install`, download Playwright's Chromium:
+`tests/server.mjs` serves stand-in pages under the real hostnames, and `tests/test-ext.mjs` loads the extension into Chromium with Playwright and runs 62 checks against them. Once, after `npm install`, download Playwright's Chromium:
 
 ```
 npx playwright install chromium

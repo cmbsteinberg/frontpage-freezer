@@ -207,9 +207,116 @@
     return media && media !== 'all' ? `@media ${media}{${out}}` : out;
   }
 
+  // Ads -------------------------------------------------------------------
+  // Slots used by the big ad networks and the starter sites. An ad blocker covers far more;
+  // whatever it hid is found by markUnwanted below.
+  const AD_SLOTS = [
+    'ins.adsbygoogle',
+    '[id^="div-gpt-ad"]',
+    '[id^="google_ads_"]',
+    '[id^="dfp-ad"]',
+    '.ad-slot',
+    '[data-ad-slot]',
+    'amp-ad',
+    '[id^="taboola-"]',
+    '.OUTBRAIN',
+    'shreddit-ad-post',
+    '.promotedlink',
+  ].join();
+  const MEDIA = 'img, svg, video, canvas, input, button, select, textarea';
+
+  // Elements an ad blocker has hidden. It hides them with the extension's own CSS, which
+  // isn't among the page's stylesheets and doesn't apply to the copy, so they would come
+  // back there. That CSS is the only kind that beats an inline !important, so whatever
+  // stays hidden under one was hidden by the blocker, not by the site (a closed menu, say).
+  function hiddenByBlocker(roots) {
+    const hidden = roots
+      .flatMap((r) => [...r.querySelectorAll('*')])
+      // Chrome's own stylesheet hides these three with !important.
+      .filter((el) => el.style && !el.matches('noscript, input, audio') && getComputedStyle(el).display === 'none');
+    const before = hidden.map((el) => [
+      el.hasAttribute('style'),
+      el.style.getPropertyValue('display'),
+      el.style.getPropertyPriority('display'),
+    ]);
+    for (const el of hidden) el.style.setProperty('display', 'block', 'important');
+    const blocked = hidden.filter((el) => getComputedStyle(el).display === 'none');
+    hidden.forEach((el, i) => {
+      const [hadStyle, value, priority] = before[i];
+      if (value) el.style.setProperty('display', value, priority);
+      else el.style.removeProperty('display');
+      // Chrome writes the attribute out only when it's read, and can't remove it before that.
+      if (!hadStyle && el.hasAttribute('style')) el.removeAttribute('style');
+    });
+    return blocked;
+  }
+
+  // Pop-ups open over the page (cookie notices, subscription offers). Their buttons do
+  // nothing in the copy, so they could never be closed there. A pop-up is a fixed layer in
+  // front of the page at the middle of the window; its backdrop counts as one too.
+  function openPopups() {
+    const popups = new Set();
+    const x = innerWidth / 2;
+    const y = innerHeight / 2;
+    // Front to back, looking inside components as well.
+    const stackAt = (root) =>
+      root
+        .elementsFromPoint(x, y)
+        .filter((el) => el.getRootNode() === root)
+        .flatMap((el) => (el.shadowRoot ? [...stackAt(el.shadowRoot), el] : [el]));
+    // Some sites put the whole page in a fixed layer. A pop-up holds only a little of the text.
+    const maxText = document.body.innerText.length / 2;
+    for (const hit of stackAt(document)) {
+      if (hit.hasAttribute('data-ff-ui')) continue; // our own "Printing" cover
+      if (hit.shadowRoot && [...popups].some((p) => p.getRootNode() === hit.shadowRoot)) continue;
+      let popup = null;
+      for (let el = hit; el && el !== document.body; el = el.parentElement || el.getRootNode().host) {
+        if (getComputedStyle(el).position === 'fixed' && (el.innerText || '').length < maxText) popup = el;
+      }
+      if (!popup) break; // reached the page itself
+      popups.add(popup);
+    }
+    return popups;
+  }
+
+  // Has a pop-up stopped the page from scrolling? Sites do it by hiding the overflow or fixing the body.
+  function scrollLocked() {
+    const html = getComputedStyle(document.documentElement);
+    const body = getComputedStyle(document.body);
+    const cut = (s) => /^(hidden|clip)$/.test(s.overflowY);
+    // The body's overflow only governs the window when <html> leaves its own as visible.
+    return cut(html) || (html.overflowY === 'visible' && cut(body)) || body.position === 'fixed';
+  }
+
+  // Marks ads and pop-ups on the live page with data-ff-drop, along with any wrapper left holding nothing
+  // else (sites reserve the ad's height on it, which would leave a gap).
+  function markUnwanted(roots) {
+    const unwanted = new Set([
+      ...roots.flatMap((r) => [...r.querySelectorAll(AD_SLOTS)]),
+      ...hiddenByBlocker(roots),
+      ...openPopups(),
+    ]);
+    const blank = (node) => {
+      if (node.nodeType !== Node.ELEMENT_NODE) return node.nodeType !== Node.TEXT_NODE || !node.data.trim();
+      if (unwanted.has(node) || getComputedStyle(node).display === 'none') return true;
+      return !node.shadowRoot && !node.matches(MEDIA) && !node.querySelector(MEDIA) && !node.innerText?.trim();
+    };
+    for (const el of unwanted) {
+      const box = el.parentElement;
+      // Adding to the set while looping over it means the wrapper's own wrapper is checked next.
+      if (box && !box.matches('html, body, main, td, th') && box.offsetHeight && [...box.childNodes].every(blank))
+        unwanted.add(box);
+    }
+    for (const el of unwanted) el.setAttribute('data-ff-drop', '');
+    return unwanted;
+  }
+
   async function capture() {
     const crossOrigin = [];
     const liveRoots = collectShadowRoots(document);
+
+    const locked = scrollLocked();
+    const unwanted = markUnwanted([document.body, ...liveRoots]);
 
     // Mark live elements so the parsed copy can be matched back to them.
     const liveImgs = [];
@@ -232,6 +339,11 @@
     } catch (_e) {
       html = `<!DOCTYPE html>${document.documentElement.outerHTML}`;
     }
+    // The copy is parsed with scripting off, where <noscript> content becomes real elements.
+    // A tracking pixel in one inside <head> (the Guardian) would end the head early and land
+    // at the top of the page, so take them out of the text before parsing.
+    const noscripts = [document, ...liveRoots].flatMap((r) => [...r.querySelectorAll('noscript')]);
+    for (const text of new Set(noscripts.map((n) => n.outerHTML))) html = html.replaceAll(text, '');
 
     // Styles: document sheets in cascade order, then adopted sheets.
     let docCss = [...document.styleSheets].map((s) => sheetText(s, crossOrigin)).join('\n');
@@ -264,6 +376,7 @@
     }));
 
     // Clean up the live page.
+    for (const el of unwanted) el.removeAttribute('data-ff-drop');
     for (const img of liveImgs) img.removeAttribute('data-ff-img');
     for (const r of liveRoots) r.host.removeAttribute('data-ff-sh');
 
@@ -296,11 +409,12 @@
     const all = deepElements(doc);
     for (const el of all) {
       const tag = el.tagName;
-      if (el.hasAttribute('data-ff-ui')) {
+      if (!el.isConnected) continue; // inside something already removed
+      if (el.hasAttribute('data-ff-ui') || el.hasAttribute('data-ff-drop')) {
         el.remove();
         continue;
       }
-      if (/^(SCRIPT|NOSCRIPT|IFRAME|OBJECT|EMBED|PORTAL|FRAME|FRAMESET|TEMPLATE)$/.test(tag)) {
+      if (/^(SCRIPT|IFRAME|OBJECT|EMBED|PORTAL|FRAME|FRAMESET|TEMPLATE)$/.test(tag)) {
         el.remove();
         continue;
       }
@@ -352,7 +466,7 @@
         }
       }
       if (tag === 'IMG') {
-        const info = imgInfo[Number(el.getAttribute('data-ff-img'))];
+        const info = imgInfo[el.getAttribute('data-ff-img')];
         let src = info?.src || el.getAttribute('src');
         // Script-based lazy loading keeps the real URL in data-src until the image scrolls
         // into view. Scripts won't run in the copy, so use it directly (as SingleFile does).
@@ -383,6 +497,11 @@
         const h = el.getAttribute('href') || el.getAttribute('xlink:href');
         if (h) el.setAttribute('href', res(h, { kind: 'image' }));
       }
+    }
+
+    if (locked) {
+      for (const el of [doc.documentElement, doc.body]) el.style.setProperty('overflow-y', 'visible', 'important');
+      doc.body.style.setProperty('position', 'static', 'important');
     }
 
     // Shadow roots: link to their shared sheets. The viewer turns __FFCSS_n__ into a URL.

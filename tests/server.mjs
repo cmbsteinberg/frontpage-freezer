@@ -233,12 +233,36 @@ function newsFront() {
     )
     .join('');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Example News</title>
+<noscript><img src="https://i.redd.it/thumb1.png?pixel" alt=""></noscript>
 <meta property="og:type" content="website"><link rel="alternate" type="application/rss+xml" href="/rss">
-<style>body{font-family:Georgia,serif;max-width:900px;margin:auto} .card{padding:6px 0;border-bottom:1px solid #eee}</style>
+<style>body{font-family:Georgia,serif;max-width:900px;margin:auto} .card{padding:6px 0;border-bottom:1px solid #eee}
+.reserved{min-height:250px} #menu{display:none !important}</style>
 <link rel="stylesheet" href="https://blog.example.org/site.css"><link rel="stylesheet" href="https://blog.example.org/missing.css"></head>
-<body><header><h1>Example News</h1><p>Served #${n}</p></header><nav><a href="/world">World</a> <a href="/business">Business</a></nav>
+<body><div class="reserved" id="slot-wrap"><aside><div class="ad-slot">Advertisement</div></aside></div>
+<div class="reserved" id="blocked-wrap"><div class="sponsored-box">Buy now</div></div>
+<div id="menu">Closed menu</div><section id="mixed"><div class="ad-slot">Advertisement</div><p>Real text beside an ad</p></section>
+<header><h1>Example News</h1><p>Served #${n}</p></header><nav><a href="/world">World</a> <a href="/business">Business</a></nav>
 <main><ul>${items}</ul></main><footer><a href="/about">About us and our editorial standards</a></footer></body></html>`;
 }
+
+// A front page with a cookie notice open: scrolling locked, a backdrop, and the notice in a component.
+function newsWithPopup() {
+  return newsFront().replace(
+    '<body>',
+    `<style>html{overflow-y:scroll} body{position:fixed;overflow:hidden;width:100%}
+.layer{position:fixed;inset:0;background:#0008;z-index:9}</style><body>
+<div class="layer" id="backdrop"></div><cookie-notice></cookie-notice><script>
+document.querySelector('cookie-notice').attachShadow({ mode: 'open' }).innerHTML =
+  '<div style="position:fixed;inset:20%;background:#fff;z-index:10"><h2>We value your privacy</h2><button>Accept</button></div>';
+</script>`,
+  );
+}
+
+// A site that keeps its whole page in a fixed layer that scrolls by itself.
+const newsInFixedLayer = () =>
+  newsFront()
+    .replace('<body>', '<body style="overflow:hidden"><div id="app" style="position:fixed;inset:0;overflow:auto">')
+    .replace('</body>', '</div></body>');
 
 function newsArticle(path) {
   const n = serveNo();
@@ -288,6 +312,8 @@ function route(host, url) {
   if (host === 'news.example.com') {
     if (path === '/') return [newsFront()];
     if (path === '/login') return [LOGIN];
+    if (path === '/popup') return [newsWithPopup()];
+    if (path === '/fixed') return [newsInFixedLayer()];
     if (path.startsWith('/2026/')) return [newsArticle(path)];
   }
   if (host === 'blog.example.org') {

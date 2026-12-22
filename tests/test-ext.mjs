@@ -8,6 +8,7 @@ import { HOSTS, startServer } from './server.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const EXT = dirname(HERE);
+const BLOCKER = join(HERE, 'blocker'); // a tiny ad blocker, to run alongside
 // Branded Chrome ignores --load-extension; use Playwright's Chromium unless CHROME is set.
 const CHROME = process.env.CHROME;
 
@@ -40,8 +41,8 @@ const ctx = await chromium.launchPersistentContext(udd, {
   headless: true,
   viewport: { width: 1100, height: 760 },
   args: [
-    `--disable-extensions-except=${EXT}`,
-    `--load-extension=${EXT}`,
+    `--disable-extensions-except=${EXT},${BLOCKER}`,
+    `--load-extension=${EXT},${BLOCKER}`,
     `--host-resolver-rules=${HOSTS.map((h) => `MAP ${h} 127.0.0.1:${server.address().port}`).join(', ')}`,
     '--ignore-certificate-errors',
     '--no-proxy-server',
@@ -53,7 +54,8 @@ const consoleText = [];
 const uncaught = [];
 ctx.on('console', (m) => consoleText.push(m.text()));
 ctx.on('weberror', (e) => uncaught.push(e.error().message));
-const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent('serviceworker'));
+const isOurs = (w) => w.url().endsWith('/background.js');
+const sw = ctx.serviceWorkers().find(isOurs) || (await ctx.waitForEvent('serviceworker', isOurs));
 const extId = sw.url().split('/')[2];
 console.log('extension', extId);
 await sleep(1);
@@ -263,9 +265,16 @@ check(
   `${status} / ${await popup.locator('#why').innerText()}`,
 );
 await shot(popup, 'popup_suggest');
+const liveHtml = () => page.evaluate(() => document.documentElement.outerHTML);
+const liveBefore = await liveHtml();
+check(
+  'the stand-in ad blocker is hiding its box',
+  (await page.locator('.sponsored-box').evaluate((el) => getComputedStyle(el).display)) === 'none',
+);
 await popup.click('#toggle');
 const s4 = await waitSnap('https://news.example.com/');
 check('opt-in captures the page right away', s4, s4 && `${s4.bytes} bytes`);
+check('taking the copy leaves the live page as it was', (await liveHtml()) === liveBefore);
 const html4 = await sw.evaluate((k) => FF.getSnapshot(k).then((s) => s.html), 'https://news.example.com/');
 const inlined = html4.split('url("data:image').length - 1;
 check(
@@ -282,6 +291,25 @@ check(
 );
 await page.goto('https://news.example.com/');
 check('opted-in page served frozen next time', page.url().startsWith('chrome-extension://'));
+fr = await viewerFrame(page);
+const top4 = await fr.locator('body').evaluate((b) => ({
+  first: b.firstElementChild.id || b.firstElementChild.tagName,
+  headerTop: b.querySelector('header').getBoundingClientRect().top,
+}));
+check('<noscript> pixel in the head does not land on the page', !html4.includes('<img'), repr(top4));
+check(
+  'ad slot removed with the space reserved for it',
+  (await fr.locator('.ad-slot, #slot-wrap').count()) === 0 && top4.headerTop < 100,
+  repr(top4),
+);
+check(
+  'what an ad blocker hid stays out of the copy',
+  (await fr.locator('.sponsored-box, #blocked-wrap').count()) === 0,
+);
+check(
+  'content beside an ad and menus the site hides are kept',
+  (await fr.locator('#mixed p').count()) === 1 && (await fr.locator('#menu').count()) === 1,
+);
 const popup2 = await ctx.newPage();
 await popup2.setViewportSize({ width: 300, height: 220 });
 await popup2.goto(`chrome-extension://${extId}/popup.html?tabId=${await viewerTab()}`);
@@ -293,6 +321,35 @@ check(
 );
 await popup.close();
 await popup2.close();
+
+// Pop-ups open when the copy is taken ------------------------------------------------
+async function freezeNews(path) {
+  const url = `https://news.example.com${path}`;
+  await sw.evaluate((u) => handlers.optIn({ url: u }), url);
+  await page.goto(url);
+  await waitSnap(url);
+  await page.goto(url);
+  return viewerFrame(page);
+}
+fr = await freezeNews('/popup');
+const pop = await fr.locator('body').evaluate((b) => {
+  const win = b.ownerDocument.defaultView;
+  win.scrollTo(0, 300);
+  return {
+    layers: b.querySelectorAll('#backdrop').length,
+    notice: b.querySelector('cookie-notice')?.shadowRoot?.querySelector('h2')?.textContent,
+    headlines: b.querySelectorAll('.headline').length,
+    scrolled: win.scrollY,
+  };
+});
+check(
+  'open pop-up and its backdrop left out of the copy',
+  !pop.layers && !pop.notice && pop.headlines === 25,
+  repr(pop),
+);
+check('page the pop-up had locked scrolls in the copy', pop.scrolled > 0, repr(pop));
+fr = await freezeNews('/fixed');
+check('page kept in a fixed layer is not taken for a pop-up', (await fr.locator('#app .headline').count()) === 25);
 
 // 9. Reddit-style page: shadow DOM, adopted stylesheets, cross-origin images --------
 await page.goto('https://www.reddit.com/r/rust/');

@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Stand-in ad blocker (tests only)",
+  "version": "1.0",
+  "permissions": ["scripting", "webNavigation"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "blocker.js" }
+}
