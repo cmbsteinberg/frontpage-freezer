@@ -314,6 +314,8 @@ export function startServer() {
       'Cache-Control': 'no-store',
       // Like the real sites: refuse to be shown inside another page's frame.
       'X-Frame-Options': 'SAMEORIGIN',
+      // Like the Guardian: refuse any <base>.
+      ...(host === 'news.example.com' && { 'Content-Security-Policy': "base-uri 'none'" }),
     });
     res.end(bytes);
   });

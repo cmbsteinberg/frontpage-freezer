@@ -45,8 +45,14 @@ const ctx = await chromium.launchPersistentContext(udd, {
     `--host-resolver-rules=${HOSTS.map((h) => `MAP ${h} 127.0.0.1:${server.address().port}`).join(', ')}`,
     '--ignore-certificate-errors',
     '--no-proxy-server',
+    '--js-flags=--expose-gc',
   ],
 });
+// Everything the pages and content scripts report, as chrome://extensions would list it.
+const consoleText = [];
+const uncaught = [];
+ctx.on('console', (m) => consoleText.push(m.text()));
+ctx.on('weberror', (e) => uncaught.push(e.error().message));
 const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent('serviceworker'));
 const extId = sw.url().split('/')[2];
 console.log('extension', extId);
@@ -268,6 +274,12 @@ check(
   `${inlined} inlined`,
 );
 check('cross-origin sheet that failed to load left out', !html4.includes('Not here'));
+const cspErrors = consoleText.filter((t) => /base URI|base-uri/i.test(t));
+check(
+  'page that forbids <base> captured without breaking its policy',
+  cspErrors.length === 0 && html4.includes('<base target="_top" href="https://news.example.com/">'),
+  repr(cspErrors),
+);
 await page.goto('https://news.example.com/');
 check('opted-in page served frozen next time', page.url().startsWith('chrome-extension://'));
 const popup2 = await ctx.newPage();
@@ -509,6 +521,30 @@ const resets = await sw.evaluate(async () => {
   return n;
 });
 check('new edition started once when tabs load together', resets === 1, `${resets} resets`);
+
+// The background can go away before it answers a page (extension reloaded, tab left).
+// Dropping the reply callback closes the channel the same way.
+await sw.evaluate(() => {
+  globalThis.realPageLoaded = handlers.pageLoaded;
+  handlers.pageLoaded = () => {
+    globalThis.asked = true;
+    return new Promise(() => {});
+  };
+});
+const closed = () => [...consoleText, ...uncaught].filter((t) => t.includes('message channel closed'));
+await page.goto('https://blog.example.org/unanswered');
+for (let i = 0; i < 50 && !closed().length; i++) {
+  await sw.evaluate(() => globalThis.asked && gc());
+  await sleep(0.1);
+}
+await sw.evaluate(() => {
+  handlers.pageLoaded = realPageLoaded;
+});
+check(
+  'page left unanswered by the background raises no uncaught error',
+  closed().length > 0 && !uncaught.some((t) => t.includes('message channel closed')),
+  repr({ closed: closed(), uncaught }),
+);
 
 const opt = await ctx.newPage();
 await opt.setViewportSize({ width: 760, height: 700 });

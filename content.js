@@ -145,8 +145,8 @@
     });
   }
 
-  const attrString = (el) =>
-    [...el.attributes].map((a) => ` ${a.name}="${a.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
+  const attr = (name, value) => ` ${name}="${value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`;
+  const attrString = (el) => [...el.attributes].map((a) => attr(a.name, a.value)).join('');
 
   // All open shadow roots in the live page, depth first.
   function collectShadowRoots(root, out = []) {
@@ -408,9 +408,11 @@
     const meta = doc.createElement('meta');
     meta.setAttribute('charset', 'utf-8');
     head.prepend(meta);
+    // The parsed copy is under the live page's CSP, and "base-uri 'none'" (the Guardian)
+    // reports an error for a <base href>. Mark the place; the href goes in as text below.
     const base = doc.createElement('base');
-    base.setAttribute('href', document.baseURI);
     base.setAttribute('target', '_top');
+    base.setAttribute('data-ff-base', '');
     meta.after(base);
     const style = doc.createElement('style');
     style.setAttribute('data-ff', 'page');
@@ -419,7 +421,9 @@
 
     const shadowRoots = [];
     for (const el of deepElements(doc)) if (el.shadowRoot) shadowRoots.push(el.shadowRoot);
-    const inner = doc.documentElement.getHTML({ serializableShadowRoots: true, shadowRoots });
+    const inner = doc.documentElement
+      .getHTML({ serializableShadowRoots: true, shadowRoots })
+      .replace(' data-ff-base=""', () => attr('href', document.baseURI));
     // Keep the original doctype (or lack of one): quirks-mode sites like HN lay out differently.
     const dt = document.doctype;
     const doctype = dt
@@ -561,7 +565,15 @@
 
   (async () => {
     const cls = classify();
-    const r = await chrome.runtime.sendMessage({ type: 'pageLoaded', url: location.href, classification: cls });
+    let r;
+    try {
+      r = await chrome.runtime.sendMessage({ type: 'pageLoaded', url: location.href, classification: cls });
+    } catch (e) {
+      // No answer: the tab moved on, or the extension was reloaded or updated under this
+      // page. Leave it live; the next load asks again. (debug, so Chrome doesn't list it as an error.)
+      console.debug('[frontpage-freezer] no answer from the background', e);
+      return;
+    }
     if (r?.viewer)
       location.replace(r.viewer); // replace, so Back doesn't return to the live page
     else if (r?.capture) captureAndSend('first-visit', r.loadMore || 0);
